@@ -6,7 +6,7 @@ import LogoElCairo from './LogoElCairo';
 
 export default function Navbar() {
   const { usuario, esAdmin, logout } = useAuth();
-  const { cantidadTotalItems } = useCarrito();
+  const { cantidadTotalItems, abrirCarrito } = useCarrito();
   const navigate = useNavigate();
   const location = useLocation();
   const [menuAbierto, setMenuAbierto] = useState(false);
@@ -24,7 +24,7 @@ export default function Navbar() {
 
   return (
     <header className="navbar">
-      <div className="container navbar-inner">
+      <div className="navbar-inner">
         <Link to="/" className="brand-logo" title="Bicicleterías El Cairo">
           <LogoElCairo height={44} />
         </Link>
@@ -61,13 +61,18 @@ export default function Navbar() {
         </nav>
 
         <div className="nav-actions">
-          <Link to="/carrito" className="cart-btn" aria-label="Carrito de compras">
+          <button
+            type="button"
+            className="cart-btn"
+            onClick={abrirCarrito}
+            aria-label="Abrir carrito lateral de compras"
+          >
             <span className="cart-icon-mobile">🛒</span>
             <span className="cart-label-text">Carrito</span>
             {cantidadTotalItems > 0 && (
               <span className="cart-badge">{cantidadTotalItems}</span>
             )}
-          </Link>
+          </button>
 
           <div className="nav-desktop-auth">
             {usuario ? (
