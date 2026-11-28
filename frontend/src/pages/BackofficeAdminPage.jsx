@@ -75,7 +75,8 @@ export default function BackofficeAdminPage() {
       ]);
 
       setMetricas(resGanancias.data);
-      setProductos(resProductos.data);
+      const listaProd = Array.isArray(resProductos.data) ? resProductos.data : (resProductos.data?.items || []);
+      setProductos(listaProd);
       setMarcas(resMarcas.data);
       setTurnosTaller(resTurnos.data || []);
 
@@ -287,7 +288,7 @@ export default function BackofficeAdminPage() {
     }
   };
 
-  // Filtrado de productos para la tabla de inventario
+  // Filtrado de productos para la tabla de inventario (en vivo a partir de 2 letras)
   const productosFiltrados = useMemo(() => {
     const q = busquedaAdmin.trim().toLowerCase();
     return productos.filter((p) => {
@@ -301,7 +302,7 @@ export default function BackofficeAdminPage() {
           : p.tipoProducto === filtroTipoAdmin;
 
       if (!cumpleTipo) return false;
-      if (!q) return true;
+      if (!q || q.length < 2) return true;
 
       return (
         p.nombre.toLowerCase().includes(q) ||

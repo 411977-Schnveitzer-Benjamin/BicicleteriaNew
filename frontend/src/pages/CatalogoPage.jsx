@@ -18,7 +18,10 @@ export default function CatalogoPage({ seccion = 'Bicicletas' }) {
   const [subTipoRepuesto, setSubTipoRepuesto] = useState('NoBicicleta');
   const [filtroVelocidades, setFiltroVelocidades] = useState('');
   const [busqueda, setBusqueda] = useState('');
+  const [debouncedBusqueda, setDebouncedBusqueda] = useState('');
   const [paginaActual, setPaginaActual] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+  const [totalPaginas, setTotalPaginas] = useState(1);
   const [cargando, setCargando] = useState(true);
 
   // Estado para el Comparador Lado a Lado de Bicicletas (hasta 3 modelos)
@@ -28,16 +31,36 @@ export default function CatalogoPage({ seccion = 'Bicicletas' }) {
   const esSeccionBicis = seccion === 'Bicicletas';
   const tipoActual = esSeccionBicis ? 'Bicicleta' : subTipoRepuesto;
 
-  const cargarDatos = async () => {
+  // Actualización en vivo al escribir: se activa a partir de 2 caracteres
+  useEffect(() => {
+    const q = busqueda.trim();
+    if (q.length === 1) {
+      if (debouncedBusqueda) setDebouncedBusqueda('');
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setDebouncedBusqueda(q.length >= 2 ? q : '');
+    }, 260);
+
+    return () => clearTimeout(timer);
+  }, [busqueda]);
+
+  const cargarDatos = async (termino = debouncedBusqueda, pagina = paginaActual) => {
     setCargando(true);
     try {
-      const params = {};
+      const params = {
+        pagina: pagina,
+        tamanioPagina: ITEMS_POR_PAGINA
+      };
       if (tipoActual) params.tipoProducto = tipoActual;
       if (filtroCategoriaId) params.categoriaId = Number(filtroCategoriaId);
       if (filtroMarcaId) params.marcaId = Number(filtroMarcaId);
       if (filtroRodado) params.rodado = filtroRodado;
       if (filtroVelocidades) params.velocidades = Number(filtroVelocidades);
-      if (busqueda.trim()) params.buscar = busqueda.trim();
+      
+      const q = (termino || '').trim();
+      if (q.length >= 2) params.buscar = q;
 
       const [resProd, resMarcas, resArbol] = await Promise.all([
         axiosClient.get('/productos', { params }),
@@ -45,12 +68,23 @@ export default function CatalogoPage({ seccion = 'Bicicletas' }) {
         axiosClient.get('/categorias/arbol')
       ]);
 
-      setProductos(resProd.data);
+      if (resProd.data && resProd.data.items) {
+        setProductos(resProd.data.items);
+        setTotalItems(resProd.data.totalItems);
+        setTotalPaginas(Math.max(1, resProd.data.totalPaginas));
+        setPaginaActual(resProd.data.paginaActual);
+      } else if (Array.isArray(resProd.data)) {
+        setProductos(resProd.data);
+        setTotalItems(resProd.data.length);
+        setTotalPaginas(Math.max(1, Math.ceil(resProd.data.length / ITEMS_POR_PAGINA)));
+      }
+
       setMarcas(resMarcas.data);
       setArbolCategorias(resArbol.data);
-      setPaginaActual(1);
     } catch {
       setProductos([]);
+      setTotalItems(0);
+      setTotalPaginas(1);
     } finally {
       setCargando(false);
     }
@@ -62,17 +96,32 @@ export default function CatalogoPage({ seccion = 'Bicicletas' }) {
     setFiltroRodado('');
     setFiltroVelocidades('');
     setBusqueda('');
+    setDebouncedBusqueda('');
     setSubTipoRepuesto('NoBicicleta');
     setPaginaActual(1);
   }, [seccion]);
 
+  // Al cambiar filtros o término debounced, consultar desde página 1
   useEffect(() => {
-    cargarDatos();
-  }, [seccion, tipoActual, filtroCategoriaId, filtroMarcaId, filtroRodado, filtroVelocidades]);
+    setPaginaActual(1);
+    cargarDatos(debouncedBusqueda, 1);
+  }, [seccion, tipoActual, filtroCategoriaId, filtroMarcaId, filtroRodado, filtroVelocidades, debouncedBusqueda]);
 
   const handleBuscarSubmit = (e) => {
     e.preventDefault();
-    cargarDatos();
+    const q = busqueda.trim();
+    const qFinal = q.length >= 2 ? q : '';
+    setDebouncedBusqueda(qFinal);
+    setPaginaActual(1);
+    cargarDatos(qFinal, 1);
+  };
+
+  const cambiarPagina = (nuevaPagina) => {
+    const p = Math.max(1, Math.min(totalPaginas, nuevaPagina));
+    if (p === paginaActual) return;
+    setPaginaActual(p);
+    cargarDatos(debouncedBusqueda, p);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // Subcategorías disponibles según la sección activa
@@ -86,12 +135,49 @@ export default function CatalogoPage({ seccion = 'Bicicletas' }) {
     return nodos.flatMap((n) => n.subCategorias || []);
   }, [arbolCategorias, esSeccionBicis]);
 
-  // Paginación limpia
-  const totalPaginas = Math.max(1, Math.ceil(productos.length / ITEMS_POR_PAGINA));
-  const productosPaginados = useMemo(() => {
-    const inicio = (paginaActual - 1) * ITEMS_POR_PAGINA;
-    return productos.slice(inicio, inicio + ITEMS_POR_PAGINA);
-  }, [productos, paginaActual]);
+  // Generador de botones de paginación con elipsis
+  const renderNumerosPagina = () => {
+    if (totalPaginas <= 1) return null;
+    const paginas = [];
+    const delta = 2;
+    const rangoIzq = Math.max(1, paginaActual - delta);
+    const rangoDer = Math.min(totalPaginas, paginaActual + delta);
+
+    if (rangoIzq > 1) {
+      paginas.push(1);
+      if (rangoIzq > 2) paginas.push('...');
+    }
+
+    for (let i = rangoIzq; i <= rangoDer; i++) {
+      paginas.push(i);
+    }
+
+    if (rangoDer < totalPaginas) {
+      if (rangoDer < totalPaginas - 1) paginas.push('...');
+      paginas.push(totalPaginas);
+    }
+
+    return paginas.map((num, idx) => {
+      if (num === '...') {
+        return (
+          <span key={`ellipsis-${idx}`} style={{ color: 'var(--muted)', padding: '0 0.35rem', userSelect: 'none' }}>
+            …
+          </span>
+        );
+      }
+      return (
+        <button
+          key={`page-${num}`}
+          type="button"
+          className={`btn-sm ${paginaActual === num ? 'btn-primary' : 'btn-outline'}`}
+          style={{ minWidth: '36px', padding: '0.35rem 0.65rem' }}
+          onClick={() => cambiarPagina(num)}
+        >
+          {num}
+        </button>
+      );
+    });
+  };
 
   const toggleCompararBici = (bici) => {
     setBicisComparar((prev) => {
@@ -245,6 +331,7 @@ export default function CatalogoPage({ seccion = 'Bicicletas' }) {
               className="btn-outline"
               onClick={() => {
                 setBusqueda('');
+                setDebouncedBusqueda('');
                 setFiltroCategoriaId('');
                 setFiltroMarcaId('');
                 setFiltroRodado('');
@@ -259,12 +346,12 @@ export default function CatalogoPage({ seccion = 'Bicicletas' }) {
 
       {/* Contador de resultados y paginación superior */}
       {!cargando && productos.length > 0 && (
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', color: '#94A3B8', fontSize: '0.9rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', color: '#94A3B8', fontSize: '0.9rem', flexWrap: 'wrap', gap: '0.5rem' }}>
           <span>
-            Mostrando <strong>{productosPaginados.length}</strong> de <strong>{productos.length}</strong> artículos en stock
+            Mostrando <strong>{productos.length}</strong> de <strong>{totalItems}</strong> artículos en stock
           </span>
           {totalPaginas > 1 && (
-            <span>Página {paginaActual} de {totalPaginas}</span>
+            <span>Página <strong>{paginaActual}</strong> de <strong>{totalPaginas}</strong></span>
           )}
         </div>
       )}
@@ -279,7 +366,7 @@ export default function CatalogoPage({ seccion = 'Bicicletas' }) {
       ) : (
         <>
           <div className="product-grid">
-            {productosPaginados.map((p) => {
+            {productos.map((p) => {
               const imgPrincipal = obtenerImagenProducto(p);
               const precioFinal = p.precioDescuento ?? p.precio;
               const seleccionadaParaComparar = bicisComparar.some((b) => b.id === p.id);
@@ -359,29 +446,21 @@ export default function CatalogoPage({ seccion = 'Bicicletas' }) {
           </div>
 
           {totalPaginas > 1 && (
-            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.75rem', marginTop: '2.5rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.45rem', marginTop: '2.5rem', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="btn-outline btn-sm"
                 disabled={paginaActual <= 1}
-                onClick={() => {
-                  setPaginaActual((prev) => Math.max(1, prev - 1));
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
+                onClick={() => cambiarPagina(paginaActual - 1)}
               >
                 ← Anterior
               </button>
-              <span style={{ color: '#E2E8F0', fontWeight: 600 }}>
-                Página {paginaActual} de {totalPaginas}
-              </span>
+              {renderNumerosPagina()}
               <button
                 type="button"
                 className="btn-outline btn-sm"
                 disabled={paginaActual >= totalPaginas}
-                onClick={() => {
-                  setPaginaActual((prev) => Math.min(totalPaginas, prev + 1));
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
+                onClick={() => cambiarPagina(paginaActual + 1)}
               >
                 Siguiente →
               </button>
