@@ -23,14 +23,16 @@ public class ProductosController : ControllerBase
 
     // Público: cualquier visitante o cliente puede navegar el catálogo
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<ProductoDto>>> ObtenerCatalogo(
+    public async Task<ActionResult> ObtenerCatalogo(
         [FromQuery] int? categoriaId,
         [FromQuery] int? marcaId,
         [FromQuery] string? tipoProducto,
         [FromQuery] int? velocidades,
         [FromQuery] string? rodado,
         [FromQuery] string? buscar,
-        [FromQuery] bool? soloDestacados)
+        [FromQuery] bool? soloDestacados,
+        [FromQuery] int? pagina = null,
+        [FromQuery] int? tamanioPagina = null)
     {
         var query = _context.Productos
             .AsNoTracking()
@@ -60,14 +62,72 @@ public class ProductosController : ControllerBase
             query = query.Where(p => p.Rodado == rodado);
 
         if (!string.IsNullOrWhiteSpace(buscar))
-            query = query.Where(p => p.Nombre.Contains(buscar) || p.SKU.Contains(buscar));
+        {
+            var b = buscar.Trim();
+            query = query.Where(p => p.Nombre.Contains(b) || p.SKU.Contains(b) || (p.Marca != null && p.Marca.Nombre.Contains(b)));
+        }
 
         if (soloDestacados == true)
             query = query.Where(p => p.Destacado);
 
-        var productos = await query
+        var queryOrdenada = query
             .OrderByDescending(p => p.Destacado)
-            .ThenByDescending(p => p.FechaCreacion)
+            .ThenByDescending(p => p.FechaCreacion);
+
+        // Si se especifica número de página (paginación en base de datos)
+        if (pagina.HasValue && pagina.Value > 0)
+        {
+            int totalItems = await query.CountAsync();
+            int pageSize = tamanioPagina is > 0 and <= 100 ? tamanioPagina.Value : 24;
+            int pageIndex = Math.Max(1, pagina.Value);
+            int totalPaginas = Math.Max(1, (int)Math.Ceiling(totalItems / (double)pageSize));
+
+            var itemsPaginados = await queryOrdenada
+                .Skip((pageIndex - 1) * pageSize)
+                .Take(pageSize)
+                .Select(p => new ProductoDto(
+                    p.Id,
+                    p.SKU,
+                    p.Nombre,
+                    p.Slug,
+                    p.Descripcion,
+                    p.TipoProducto,
+                    p.CategoriaId,
+                    p.Categoria.Nombre,
+                    p.MarcaId,
+                    p.Marca.Nombre,
+                    p.Precio,
+                    p.PrecioDescuento,
+                    p.Stock,
+                    p.StockMinimoAlerta,
+                    p.Rodado,
+                    p.TalleCuadro,
+                    p.Material,
+                    p.Velocidades,
+                    p.PesoGramos,
+                    p.Destacado,
+                    p.Imagenes
+                        .OrderByDescending(i => i.EsPrincipal)
+                        .ThenBy(i => i.OrdenVisualizacion)
+                        .Select(i => new ImagenProductoDto(i.Id, i.ImagenUrl, i.PublicId, i.EsPrincipal, i.OrdenVisualizacion))
+                        .ToList()))
+                .ToListAsync();
+
+            Response.Headers["X-Total-Count"] = totalItems.ToString();
+            Response.Headers["X-Total-Pages"] = totalPaginas.ToString();
+            Response.Headers["X-Current-Page"] = pageIndex.ToString();
+            Response.Headers["X-Page-Size"] = pageSize.ToString();
+
+            return Ok(new ResultadoPaginadoDto<ProductoDto>(
+                itemsPaginados,
+                totalItems,
+                pageIndex,
+                totalPaginas,
+                pageSize));
+        }
+
+        // Si no se pide página, devuelve la colección completa (retrocompatibilidad)
+        var productos = await queryOrdenada
             .Select(p => new ProductoDto(
                 p.Id,
                 p.SKU,

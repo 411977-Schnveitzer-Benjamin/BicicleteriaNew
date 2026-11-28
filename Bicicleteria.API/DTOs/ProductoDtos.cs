@@ -52,3 +52,10 @@ public record CrearActualizarProductoDto(
 
 public record ActualizarStockDto(int CantidadStock);
 
+public record ResultadoPaginadoDto<T>(
+    List<T> Items,
+    int TotalItems,
+    int PaginaActual,
+    int TotalPaginas,
+    int TamanioPagina);
+
