@@ -2,6 +2,8 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { CarritoProvider } from './context/CarritoContext';
 import Navbar from './components/Navbar';
+import Footer from './components/Footer';
+import CarritoDrawer from './components/CarritoDrawer';
 import ProtectedRoute from './components/ProtectedRoute';
 import HomePage from './pages/HomePage';
 import CatalogoPage from './pages/CatalogoPage';
@@ -19,6 +21,7 @@ export default function App() {
         <BrowserRouter>
           <div className="app-shell">
             <Navbar />
+            <CarritoDrawer />
             <main className="main-content">
               <Routes>
                 {/* Pantalla Principal (Intro + Carrusel con Difuminado en Movimiento) */}
@@ -53,11 +56,7 @@ export default function App() {
                 />
               </Routes>
             </main>
-            <footer className="footer">
-              <div className="container">
-                © {new Date().getFullYear()} <strong>Bicicleterías El Cairo</strong> · Tienda Oficial & Service Especializado
-              </div>
-            </footer>
+            <Footer />
           </div>
         </BrowserRouter>
       </CarritoProvider>
