@@ -10,6 +10,11 @@ export function CarritoProvider({ children }) {
     const local = localStorage.getItem('bicicleteria_carrito_local');
     return local ? JSON.parse(local) : [];
   });
+  const [carritoAbierto, setCarritoAbierto] = useState(false);
+
+  const abrirCarrito = () => setCarritoAbierto(true);
+  const cerrarCarrito = () => setCarritoAbierto(false);
+  const toggleCarrito = () => setCarritoAbierto((prev) => !prev);
 
   useEffect(() => {
     localStorage.setItem('bicicleteria_carrito_local', JSON.stringify(items));
@@ -45,6 +50,7 @@ export function CarritoProvider({ children }) {
       ];
     });
 
+    // No abrir automáticamente la sidebar al agregar: solo se abre cuando el usuario hace clic en el carrito
     if (usuario) {
       try {
         await axiosClient.post('/ordenes/carrito/items', {
@@ -112,7 +118,11 @@ export function CarritoProvider({ children }) {
         agregarAlCarrito,
         quitarDelCarrito,
         cambiarCantidad,
-        vaciarCarrito
+        vaciarCarrito,
+        carritoAbierto,
+        abrirCarrito,
+        cerrarCarrito,
+        toggleCarrito
       }}
     >
       {children}
