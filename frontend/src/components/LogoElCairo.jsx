@@ -36,53 +36,38 @@ export default function LogoElCairo({ height = 48 }) {
         fill="none"
       />
 
-      {/* Texto principal: EL CAIRO (borde oscuro metálico + relleno rojo intenso) */}
+      {/* Texto principal: EL CAIRO (borde oscuro metálico + relleno rojo intenso con paint-order limpio) */}
       <text
         x="182"
-        y="78"
-        textAnchor="middle"
-        fill="#090D16"
-        stroke="#27272A"
-        strokeWidth="8"
-        strokeLinejoin="round"
-        fontFamily="'Inter', 'Arial Black', sans-serif"
-        fontWeight="900"
-        fontStyle="italic"
-        fontSize="38"
-        letterSpacing="2.5"
-        transform="skewX(-10)"
-      >
-        EL CAIRO
-      </text>
-      <text
-        x="182"
-        y="78"
+        y="79"
         textAnchor="middle"
         fill="#DC2626"
-        stroke="#7F1D1D"
-        strokeWidth="1"
-        fontFamily="'Inter', 'Arial Black', sans-serif"
+        stroke="#18181B"
+        strokeWidth="7"
+        strokeLinejoin="round"
+        paintOrder="stroke fill"
+        fontFamily="'Barlow Condensed', 'Inter', sans-serif"
         fontWeight="900"
         fontStyle="italic"
-        fontSize="38"
-        letterSpacing="2.5"
-        transform="skewX(-10)"
+        fontSize="43"
+        letterSpacing="3"
+        transform="skewX(-8)"
       >
         EL CAIRO
       </text>
 
-      {/* Subtítulo inferior limpio: BICICLETAS */}
+      {/* Subtítulo inferior con contraste WCAG AA: BICICLETAS */}
       <text
         x="186"
-        y="102"
+        y="103"
         textAnchor="middle"
-        fill="#71717A"
-        fontFamily="'Inter', 'Arial Black', sans-serif"
-        fontWeight="900"
+        fill="#A1A1AA"
+        fontFamily="'Barlow Condensed', 'Inter', sans-serif"
+        fontWeight="800"
         fontStyle="italic"
-        fontSize="15.5"
-        letterSpacing="5.5"
-        transform="skewX(-10)"
+        fontSize="16"
+        letterSpacing="6.5"
+        transform="skewX(-8)"
       >
         BICICLETAS
       </text>

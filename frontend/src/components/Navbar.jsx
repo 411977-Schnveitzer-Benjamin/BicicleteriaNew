@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useCarrito } from '../context/CarritoContext';
@@ -10,11 +10,36 @@ export default function Navbar() {
   const navigate = useNavigate();
   const location = useLocation();
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const headerRef = useRef(null);
 
   // Cerrar el menú móvil automáticamente al cambiar de ruta
   useEffect(() => {
     setMenuAbierto(false);
   }, [location.pathname]);
+
+  // Cerrar el menú móvil con tecla Escape o haciendo clic fuera del header
+  useEffect(() => {
+    if (!menuAbierto) return;
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setMenuAbierto(false);
+      }
+    };
+
+    const handleClickOutside = (e) => {
+      if (headerRef.current && !headerRef.current.contains(e.target)) {
+        setMenuAbierto(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [menuAbierto]);
 
   const handleLogout = () => {
     setMenuAbierto(false);
@@ -23,17 +48,20 @@ export default function Navbar() {
   };
 
   return (
-    <header className="navbar">
+    <header className="navbar" ref={headerRef}>
       <div className="navbar-inner">
         <Link to="/" className="brand-logo" title="Bicicleterías El Cairo">
           <LogoElCairo height={44} />
         </Link>
 
-        <nav className={`nav-links ${menuAbierto ? 'nav-links-open' : ''}`}>
+        <nav
+          className={`nav-links ${menuAbierto ? 'nav-links-open' : ''}`}
+          aria-label="Navegación principal"
+        >
           <NavLink to="/" end>Inicio</NavLink>
           <NavLink to="/bicicletas">Bicicletas</NavLink>
           <NavLink to="/repuestos">Repuestos</NavLink>
-          <NavLink to="/taller">Taller</NavLink>
+          <NavLink to="/taller">Taller Mecánico</NavLink>
           {esAdmin && (
             <NavLink to="/admin" className="admin-badge-link">
               Panel Admin
@@ -65,9 +93,24 @@ export default function Navbar() {
             type="button"
             className="cart-btn"
             onClick={abrirCarrito}
-            aria-label="Abrir carrito lateral de compras"
+            aria-label={`Abrir carrito de compras (${cantidadTotalItems} artículos)`}
           >
-            <span className="cart-icon-mobile">🛒</span>
+            <svg
+              className="cart-icon-svg"
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="9" cy="21" r="1.5" />
+              <circle cx="20" cy="21" r="1.5" />
+              <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+            </svg>
             <span className="cart-label-text">Carrito</span>
             {cantidadTotalItems > 0 && (
               <span className="cart-badge">{cantidadTotalItems}</span>
@@ -81,7 +124,7 @@ export default function Navbar() {
                   {usuario.nombreCompleto.split(' ')[0]}
                   <small>{usuario.rol}</small>
                 </span>
-                <button onClick={handleLogout} className="btn-outline btn-sm">
+                <button type="button" onClick={handleLogout} className="btn-outline btn-sm">
                   Salir
                 </button>
               </div>
@@ -96,10 +139,21 @@ export default function Navbar() {
             type="button"
             className="mobile-menu-btn"
             onClick={() => setMenuAbierto((prev) => !prev)}
-            aria-label={menuAbierto ? 'Cerrar menú' : 'Abrir menú'}
+            aria-label={menuAbierto ? 'Cerrar menú de navegación' : 'Abrir menú de navegación'}
             aria-expanded={menuAbierto}
           >
-            {menuAbierto ? '✕' : '☰'}
+            {menuAbierto ? (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            ) : (
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            )}
           </button>
         </div>
       </div>

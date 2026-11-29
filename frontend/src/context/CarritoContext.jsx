@@ -1,14 +1,19 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from './AuthContext';
+import { obtenerImagenProducto } from '../utils/productVisuals';
 
 const CarritoContext = createContext(null);
 
 export function CarritoProvider({ children }) {
   const { usuario } = useAuth();
   const [items, setItems] = useState(() => {
-    const local = localStorage.getItem('bicicleteria_carrito_local');
-    return local ? JSON.parse(local) : [];
+    try {
+      const local = localStorage.getItem('bicicleteria_carrito_local');
+      return local ? JSON.parse(local) : [];
+    } catch {
+      return [];
+    }
   });
   const [carritoAbierto, setCarritoAbierto] = useState(false);
 
@@ -21,36 +26,38 @@ export function CarritoProvider({ children }) {
   }, [items]);
 
   const agregarAlCarrito = async (producto, cantidad = 1) => {
-    let nuevaCantidadTotal = cantidad;
+    const stockMax = typeof producto.stock === 'number' && producto.stock > 0 ? producto.stock : 99;
+    let nuevaCantidadTotal = Math.min(stockMax, Math.max(1, cantidad));
 
     setItems((prev) => {
       const existe = prev.find((i) => i.productoId === producto.id);
       if (existe) {
-        nuevaCantidadTotal = existe.cantidad + cantidad;
+        const tope = existe.stockMax || stockMax;
+        nuevaCantidadTotal = Math.min(tope, existe.cantidad + cantidad);
         return prev.map((i) =>
-          i.productoId === producto.id ? { ...i, cantidad: nuevaCantidadTotal } : i
+          i.productoId === producto.id
+            ? { ...i, cantidad: nuevaCantidadTotal, stockMax: tope }
+            : i
         );
       }
       const precioUnitario = producto.precioDescuento ?? producto.precio;
-      const imagenPrincipal =
-        producto.imagenes?.find((img) => img.esPrincipal)?.imagenUrl ||
-        producto.imagenes?.[0]?.imagenUrl ||
-        null;
+      const imagenPrincipal = obtenerImagenProducto(producto);
 
       return [
         ...prev,
         {
           productoId: producto.id,
+          sku: producto.sku || '',
           nombreProducto: producto.nombre,
           marcaNombre: producto.marcaNombre,
           precioUnitario,
-          cantidad,
+          cantidad: nuevaCantidadTotal,
+          stockMax,
           imagenPrincipal
         }
       ];
     });
 
-    // No abrir automáticamente la sidebar al agregar: solo se abre cuando el usuario hace clic en el carrito
     if (usuario) {
       try {
         await axiosClient.post('/ordenes/carrito/items', {
@@ -79,14 +86,22 @@ export function CarritoProvider({ children }) {
       await quitarDelCarrito(productoId);
       return;
     }
+
+    let cantidadFinal = nuevaCantidad;
     setItems((prev) =>
-      prev.map((i) => (i.productoId === productoId ? { ...i, cantidad: nuevaCantidad } : i))
+      prev.map((i) => {
+        if (i.productoId !== productoId) return i;
+        const tope = i.stockMax || 99;
+        cantidadFinal = Math.min(tope, nuevaCantidad);
+        return { ...i, cantidad: cantidadFinal };
+      })
     );
+
     if (usuario) {
       try {
         await axiosClient.post('/ordenes/carrito/items', {
           productoId,
-          cantidad: nuevaCantidad
+          cantidad: cantidadFinal
         });
       } catch {
         // Ignorar

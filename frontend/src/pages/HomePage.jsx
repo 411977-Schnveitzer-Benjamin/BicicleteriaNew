@@ -7,35 +7,56 @@ import { obtenerImagenProducto } from '../utils/productVisuals';
 export default function HomePage() {
   const { agregarAlCarrito } = useCarrito();
   const [destacados, setDestacados] = useState([]);
+  const [cargandoDestacados, setCargandoDestacados] = useState(true);
   const [indiceActivo, setIndiceActivo] = useState(0);
   const [enTransicion, setEnTransicion] = useState(false);
   const [pausado, setPausado] = useState(false);
   const [touchInicioX, setTouchInicioX] = useState(null);
+  const [idRecienAgregado, setIdRecienAgregado] = useState(null);
 
   useEffect(() => {
+    let activo = true;
+    setCargandoDestacados(true);
     axiosClient
       .get('/productos', { params: { soloDestacados: true } })
       .then((res) => {
+        if (!activo) return;
         const lista = Array.isArray(res.data) ? res.data : (res.data?.items || []);
         if (lista.length > 0) {
           setDestacados(lista);
         }
       })
-      .catch(() => setDestacados([]));
+      .catch(() => {
+        if (activo) setDestacados([]);
+      })
+      .finally(() => {
+        if (activo) setCargandoDestacados(false);
+      });
+
+    return () => {
+      activo = false;
+    };
   }, []);
 
   const cambiarSlide = (nuevoIndice) => {
     if (destacados.length <= 1) return;
     setEnTransicion(true);
     setIndiceActivo((nuevoIndice + destacados.length) % destacados.length);
-    setTimeout(() => setEnTransicion(false), 680);
+    setTimeout(() => setEnTransicion(false), 620);
   };
 
   useEffect(() => {
     if (pausado || destacados.length <= 1) return;
+    const prefiereMovimientoReducido =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefiereMovimientoReducido) return;
+
     const timer = setInterval(() => {
       cambiarSlide(indiceActivo + 1);
-    }, 4200);
+    }, 4600);
     return () => clearInterval(timer);
   }, [indiceActivo, pausado, destacados.length]);
 
@@ -48,212 +69,320 @@ export default function HomePage() {
     return 'hidden';
   };
 
+  const handleAgregarRapido = (item, e) => {
+    if (e) e.stopPropagation();
+    agregarAlCarrito(item, 1);
+    setIdRecienAgregado(item.id);
+    setTimeout(() => {
+      setIdRecienAgregado((actual) => (actual === item.id ? null : actual));
+    }, 1800);
+  };
+
+  const handleKeyDownCarrusel = (e) => {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      cambiarSlide(indiceActivo - 1);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      cambiarSlide(indiceActivo + 1);
+    }
+  };
+
   return (
-    <div className="container home-page">
-      {/* 1. Intro Minimalista */}
-      <section className="home-intro">
-        <span className="home-eyebrow">TIENDA OFICIAL & SERVICE MECÁNICO</span>
-        <h1>Pasión por rodar al máximo nivel</h1>
-        <p>
-          En <strong>Bicicleterías El Cairo</strong> encontrás toda la línea de bicicletas <strong>Venzo</strong>, <strong>Oxea</strong>, <strong>SLP</strong> y Nacionales, junto con repuestos originales <strong>Shimano</strong>, cámaras, cubiertas y accesorios.
-        </p>
-        <div className="home-cta-group">
-          <Link to="/bicicletas" className="btn-primary">
-            Ver Bicicletas
-          </Link>
-          <Link to="/repuestos" className="btn-outline">
-            Explorar Repuestos
-          </Link>
+    <div className="home-page">
+      {/* 1. Hero Centrado Full-Width con Banner de Fondo y Tipografías Actuales */}
+      <section className="home-hero-banner">
+        <div className="container">
+          <div className="home-hero-banner-content">
+            <div className="hero-status-pill">
+              <span className="status-dot" aria-hidden="true" />
+              <span>TIENDA OFICIAL &amp; TALLER HOMOLOGADO · CÓRDOBA</span>
+            </div>
+
+            <h1>PASIÓN POR RODAR AL MÁXIMO NIVEL</h1>
+
+            <p className="home-hero-lead">
+              En <strong>Bicicleterías El Cairo</strong> encontrás toda la línea de bicicletas{' '}
+              <strong>Venzo</strong>, <strong>Oxea</strong>, <strong>SLP</strong> y Nacionales, junto con repuestos originales{' '}
+              <strong>Shimano</strong>, cámaras, cubiertas y laboratorio mecánico de precisión.
+            </p>
+
+            <div className="home-cta-group">
+              <Link to="/bicicletas" className="btn-primary btn-lg">
+                <span>Ver Catálogo de Bicicletas</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                  <polyline points="12 5 19 12 12 19" />
+                </svg>
+              </Link>
+              <Link to="/repuestos" className="btn-outline btn-lg">
+                Explorar Repuestos &amp; Shimano
+              </Link>
+            </div>
+
+            {/* Barra de garantías rápidas */}
+            <div className="hero-trust-strip">
+              <div className="hero-trust-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="1" y="4" width="22" height="16" rx="2" ry="2" />
+                  <line x1="1" y1="10" x2="23" y2="10" />
+                </svg>
+                <span><strong>3 cuotas sin interés</strong> o 10% OFF transf.</span>
+              </div>
+              <div className="hero-trust-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+                <span><strong>100% Genuino</strong> con garantía oficial</span>
+              </div>
+              <div className="hero-trust-item">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+                </svg>
+                <span><strong>Armado y calibrado</strong> en banco propio</span>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* 2. Carrusel de Artículos Destacados con Difuminado en Movimiento */}
-      {destacados.length > 0 && (
+      <div className="container">
+      {/* 2. Carrusel de Artículos Destacados (Con reserva de espacio sin salto CLS) */}
+      {(cargandoDestacados || destacados.length > 0) && (
         <section
           className="carousel-section"
           onMouseEnter={() => setPausado(true)}
           onMouseLeave={() => setPausado(false)}
+          onFocusCapture={() => setPausado(true)}
+          onBlurCapture={() => setPausado(false)}
+          onKeyDown={handleKeyDownCarrusel}
+          aria-label="Carrusel de artículos destacados"
         >
           <div className="carousel-header">
             <div>
-              <span className="section-tag">SELECCIÓN DESTACADA</span>
-              <h2>Los mejores artículos de la temporada</h2>
+              <span className="section-tag">VITRINA DE TEMPORADA</span>
+              <h2>Selección Destacada en Tienda</h2>
             </div>
             <div className="carousel-arrows">
               <button
                 type="button"
                 className="carousel-arrow-btn"
                 onClick={() => cambiarSlide(indiceActivo - 1)}
-                aria-label="Anterior"
+                aria-label="Artículo destacado anterior"
               >
-                ←
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="19" y1="12" x2="5" y2="12" />
+                  <polyline points="12 19 5 12 12 5" />
+                </svg>
               </button>
               <button
                 type="button"
                 className="carousel-arrow-btn"
                 onClick={() => cambiarSlide(indiceActivo + 1)}
-                aria-label="Siguiente"
+                aria-label="Siguiente artículo destacado"
               >
-                →
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                  <polyline points="12 5 19 12 12 19" />
+                </svg>
               </button>
             </div>
           </div>
 
-          <div
-            className={`carousel-stage ${enTransicion ? 'is-moving' : ''}`}
-            onTouchStart={(e) => setTouchInicioX(e.touches[0]?.clientX ?? null)}
-            onTouchEnd={(e) => {
-              if (touchInicioX === null) return;
-              const finX = e.changedTouches[0]?.clientX ?? touchInicioX;
-              const delta = touchInicioX - finX;
-              if (Math.abs(delta) > 40) {
-                cambiarSlide(delta > 0 ? indiceActivo + 1 : indiceActivo - 1);
-              }
-              setTouchInicioX(null);
-            }}
-          >
-            {destacados.map((item, idx) => {
-              const pos = obtenerPosicionSlide(idx);
-              const imgUrl = obtenerImagenProducto(item);
-              const precioFinal = item.precioDescuento ?? item.precio;
+          {cargandoDestacados ? (
+            <div className="carousel-stage">
+              <div className="carousel-slide slide-active hero-flagship-skeleton" style={{ height: 390 }} />
+            </div>
+          ) : (
+            <>
+              <div
+                className={`carousel-stage ${enTransicion ? 'is-moving' : ''}`}
+                onTouchStart={(e) => setTouchInicioX(e.touches[0]?.clientX ?? null)}
+                onTouchEnd={(e) => {
+                  if (touchInicioX === null) return;
+                  const finX = e.changedTouches[0]?.clientX ?? touchInicioX;
+                  const delta = touchInicioX - finX;
+                  if (Math.abs(delta) > 40) {
+                    cambiarSlide(delta > 0 ? indiceActivo + 1 : indiceActivo - 1);
+                  }
+                  setTouchInicioX(null);
+                }}
+              >
+                {destacados.map((item, idx) => {
+                  const pos = obtenerPosicionSlide(idx);
+                  const esActivo = pos === 'active';
+                  const imgUrl = obtenerImagenProducto(item);
+                  const precioFinal = item.precioDescuento ?? item.precio;
+                  const recienAgregado = idRecienAgregado === item.id;
 
-              return (
-                <article
-                  key={item.id}
-                  className={`carousel-slide slide-${pos}`}
-                  onClick={() => pos !== 'active' && cambiarSlide(idx)}
-                >
-                  <div className="carousel-image-container">
-                    <img src={imgUrl} alt={item.nombre} />
-                    <span className="carousel-brand-pill">{item.marcaNombre}</span>
-                  </div>
-
-                  <div className="carousel-info">
-                    <small className="carousel-category">{item.categoriaNombre}</small>
-                    <h3>
-                      <Link to={`/producto/${item.id}`} className="product-title-link">
-                        {item.nombre}
-                      </Link>
-                    </h3>
-
-                    <div className="carousel-bottom">
-                      <div>
-                        {item.precioDescuento && (
-                          <span className="old-price">${item.precio.toLocaleString('es-AR')}</span>
-                        )}
-                        <div className="carousel-price">
-                          ${precioFinal.toLocaleString('es-AR')}
-                        </div>
+                  return (
+                    <article
+                      key={item.id}
+                      className={`carousel-slide slide-${pos}`}
+                      aria-hidden={!esActivo}
+                      onClick={() => !esActivo && cambiarSlide(idx)}
+                    >
+                      <div className="carousel-image-container">
+                        <img
+                          src={imgUrl}
+                          alt={item.nombre}
+                          width="480"
+                          height="255"
+                          loading={idx === 0 ? 'eager' : 'lazy'}
+                          decoding="async"
+                        />
+                        <span className="carousel-brand-pill">{item.marcaNombre}</span>
+                        <span className="carousel-sku-pill">#{item.sku}</span>
                       </div>
 
-                      {pos === 'active' && (
-                        <div className="demo-btns" style={{ marginTop: 0 }}>
+                      <div className="carousel-info">
+                        <small className="carousel-category">
+                          {item.categoriaNombre}
+                          {item.rodado ? ` · Rodado ${item.rodado}` : ''}
+                        </small>
+                        <h3>
                           <Link
                             to={`/producto/${item.id}`}
-                            className="btn-outline btn-sm"
-                            onClick={(e) => e.stopPropagation()}
+                            className="product-title-link"
+                            tabIndex={esActivo ? 0 : -1}
                           >
-                            Ver Ficha
+                            {item.nombre}
                           </Link>
-                          <button
-                            type="button"
-                            className="btn-primary btn-sm"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              agregarAlCarrito(item, 1);
-                            }}
-                          >
-                            + Agregar
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                        </h3>
 
-          <div className="carousel-dots">
-            {destacados.map((item, idx) => (
-              <button
-                key={item.id}
-                type="button"
-                className={`carousel-dot ${idx === indiceActivo ? 'dot-active' : ''}`}
-                onClick={() => cambiarSlide(idx)}
-                aria-label={`Ir a ${item.nombre}`}
-              />
-            ))}
-          </div>
+                        <div className="carousel-bottom">
+                          <div>
+                            {item.precioDescuento && (
+                              <span className="old-price">
+                                ${item.precio.toLocaleString('es-AR')}
+                              </span>
+                            )}
+                            <div className="carousel-price">
+                              ${precioFinal.toLocaleString('es-AR')}
+                            </div>
+                          </div>
+
+                          {esActivo && (
+                            <div className="card-actions-group">
+                              <Link
+                                to={`/producto/${item.id}`}
+                                className="btn-outline btn-sm"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                Ver Ficha
+                              </Link>
+                              <button
+                                type="button"
+                                className={`btn-primary btn-sm ${recienAgregado ? 'btn-added-ok' : ''}`}
+                                onClick={(e) => handleAgregarRapido(item, e)}
+                              >
+                                {recienAgregado ? '✓ Agregado' : '+ Agregar'}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              <div className="carousel-dots" role="tablist" aria-label="Selector de artículo destacado">
+                {destacados.map((item, idx) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={idx === indiceActivo}
+                    className={`carousel-dot-btn ${idx === indiceActivo ? 'dot-active' : ''}`}
+                    onClick={() => cambiarSlide(idx)}
+                    aria-label={`Ver ${item.nombre}`}
+                  >
+                    <span className="carousel-dot-indicator" />
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </section>
       )}
 
-      {/* 3. Apartado Institucional: Conocer la Empresa (Sobre Nosotros) */}
+      {/* 4. Apartado Institucional: Autoridad Mecánica y Trayectoria */}
       <section className="home-about-section">
-        <div className="home-about-header">
-          <span className="section-tag">SOBRE NOSOTROS · BICICLETERÍAS EL CAIRO</span>
-          <h2>Más de 30 años de pasión, servicio oficial y excelencia mecánica</h2>
-          <p className="home-about-lead">
-            Desde nuestros inicios como taller artesanal hasta convertirnos en una tienda oficial y centro de service homologado, acompañamos a generaciones de ciclistas con un estándar innegociable: máxima seguridad, componentes genuinos y atención técnica experta.
-          </p>
-        </div>
-
-        {/* Métricas y Credenciales de la Empresa */}
-        <div className="home-about-stats-grid">
-          <div className="about-stat-card">
-            <span className="stat-number">+30</span>
-            <strong className="stat-label">Años de Trayectoria</strong>
-            <p className="stat-desc">Compromiso ininterrumpido al servicio de la comunidad ciclista de la región.</p>
+        <div className="home-authority-banner">
+          <div className="authority-copy">
+            <span className="section-tag">TRAYECTORIA &amp; RESPALDO OFICIAL · AV. COLÓN 1450</span>
+            <h2>Más de 30 años de ingeniería mecánica y pasión ciclista</h2>
+            <p className="home-about-lead">
+              Desde nuestros inicios como taller artesanal hasta convertirnos en tienda oficial y centro de service homologado en Córdoba, cada bicicleta que sale de nuestro banco de trabajo se entrega regulada, torqueada y lista para rodar.
+            </p>
           </div>
 
-          <div className="about-stat-card">
-            <span className="stat-number">100%</span>
-            <strong className="stat-label">Distribuidor Oficial</strong>
-            <p className="stat-desc">Punto de venta y service autorizado de Venzo, Oxea, SLP y repuestos originales Shimano.</p>
-          </div>
-
-          <div className="about-stat-card">
-            <span className="stat-number">+15.000</span>
-            <strong className="stat-label">Bicicletas Entregadas</strong>
-            <p className="stat-desc">Cada unidad se ensambla, regula y testea minuciosamente en banco de trabajo.</p>
-          </div>
-
-          <div className="about-stat-card">
-            <span className="stat-number">Oficial</span>
-            <strong className="stat-label">Taller Multimarca</strong>
-            <p className="stat-desc">Mecánicos certificados en transmisiones indexadas, purgado hidráulico y centrado.</p>
+          <div className="authority-metrics-strip">
+            <div className="authority-metric">
+              <span className="stat-number">+30</span>
+              <strong className="stat-label">Años en Córdoba</strong>
+              <span className="stat-sub">Trayectoria ininterrumpida</span>
+            </div>
+            <div className="authority-metric">
+              <span className="stat-number">+15K</span>
+              <strong className="stat-label">Bicis Entregadas</strong>
+              <span className="stat-sub">Calibradas en banco propio</span>
+            </div>
+            <div className="authority-metric">
+              <span className="stat-number">100%</span>
+              <strong className="stat-label">Stock Genuino</strong>
+              <span className="stat-sub">Shimano, Venzo, Oxea, SLP</span>
+            </div>
           </div>
         </div>
 
-        {/* Pilares Operativos y Compromiso con el Ciclista */}
+        {/* Pilares Operativos con Iconografía Técnica SVG */}
         <div className="home-about-pillars">
           <div className="about-pillar-card">
             <div className="pillar-header">
-              <span className="pillar-index">01</span>
+              <span className="pillar-icon-badge" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+                </svg>
+              </span>
               <h3>Mecánica de Precisión</h3>
             </div>
             <p>
-              Contamos con instrumental de calibración y herramental profesional específico. Cada bicicleta pasa por un control estricto de torques, alineación de cambios y purgado de frenos antes de ser entregada.
+              Instrumental de calibración específico para alineación de fusibles, indexado de transmisiones de 6 a 12 velocidades, purgado hidráulico y centrado milimétrico.
             </p>
           </div>
 
           <div className="about-pillar-card">
             <div className="pillar-header">
-              <span className="pillar-index">02</span>
+              <span className="pillar-icon-badge" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  <polyline points="9 12 11 14 15 10" />
+                </svg>
+              </span>
               <h3>Componentes 100% Genuinos</h3>
             </div>
             <p>
-              Trabajamos únicamente con repuestos provistos por importadores oficiales y fabricantes autorizados. Cero imitaciones: aseguramos trazabilidad, máxima vida útil y garantía directa de fábrica.
+              Trabajamos directo con importadores oficiales. Cero imitaciones: aseguramos trazabilidad, máxima vida útil de cadena/piñón y garantía directa de fábrica.
             </p>
           </div>
 
           <div className="about-pillar-card">
             <div className="pillar-header">
-              <span className="pillar-index">03</span>
+              <span className="pillar-icon-badge" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M2 12h20" />
+                  <path d="M6 8v8" />
+                  <path d="M18 8v8" />
+                  <path d="M10 10v4" />
+                  <path d="M14 10v4" />
+                </svg>
+              </span>
               <h3>Asesoramiento Biomecánico</h3>
             </div>
             <p>
-              Te asesoramos para que encuentres el talle exacto de cuadro, el rodado ideal y los ajustes ergonómicos precisos para tu fisonomía y disciplina (MTB, Ruta, Gravel o Paseo urbano).
+              Calculá tu talle exacto de cuadro según tu altura y entrepierna en cada ficha de bicicleta, o recibí asesoramiento personalizado para MTB, Ruta, Gravel o Urbano.
             </p>
           </div>
         </div>
@@ -261,20 +390,20 @@ export default function HomePage() {
         {/* Banner Institucional con Acciones Clave */}
         <div className="home-about-cta">
           <div className="about-cta-text">
-            <h4>¿Buscás asesoramiento para tu próxima bici o necesitás service técnico?</h4>
-            <p>Agendá un turno online con nuestros mecánicos o descubrí los modelos disponibles en tienda.</p>
+            <h3>¿Necesitás poner a punto tu bicicleta o elegir tu próximo cuadro?</h3>
+            <p>Reservas online de taller sin esperas y catálogo oficial actualizado en tiempo real.</p>
           </div>
           <div className="about-cta-actions">
             <Link to="/taller" className="btn-primary">
               Agendar Turno en Taller →
             </Link>
             <Link to="/bicicletas" className="btn-outline">
-              Explorar Catálogo Oficial
+              Comparar Bicicletas
             </Link>
           </div>
         </div>
       </section>
+      </div>
     </div>
   );
 }
-

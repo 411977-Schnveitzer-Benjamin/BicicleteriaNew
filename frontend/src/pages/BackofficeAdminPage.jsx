@@ -25,6 +25,13 @@ const FORM_INICIAL = {
   imagenUrl: ''
 };
 
+const ESTADOS_TURNO = [
+  { id: 'Programado', label: 'Programado' },
+  { id: 'EnProceso', label: 'En Proceso' },
+  { id: 'Listo', label: 'Listo para Retirar' },
+  { id: 'Entregado', label: 'Entregado' }
+];
+
 export default function BackofficeAdminPage() {
   // 'metricas' | 'inventario' | 'nuevo' | 'turnos'
   const [tabActiva, setTabActiva] = useState('inventario');
@@ -51,31 +58,79 @@ export default function BackofficeAdminPage() {
 
   const [mensaje, setMensaje] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [modalErrorMsg, setModalErrorMsg] = useState('');
   const [guardando, setGuardando] = useState(false);
 
   // Estado para Alta de Nuevo Producto
   const [nuevoProducto, setNuevoProducto] = useState(FORM_INICIAL);
   const [archivoImagenNuevo, setArchivoImagenNuevo] = useState(null);
+  const [previewLocalNuevo, setPreviewLocalNuevo] = useState('');
 
   // Estado para Edición Completa de Producto Existente (Modal)
   const [productoEditando, setProductoEditando] = useState(null);
   const [archivoImagenEditar, setArchivoImagenEditar] = useState(null);
+  const [previewLocalEditar, setPreviewLocalEditar] = useState('');
 
   // Estado para Eliminación con Confirmación
   const [productoAEliminar, setProductoAEliminar] = useState(null);
+
+  // Generar ObjectURL en vivo cuando el admin selecciona una foto local (Nuevo)
+  useEffect(() => {
+    if (!archivoImagenNuevo) {
+      setPreviewLocalNuevo('');
+      return;
+    }
+    const url = URL.createObjectURL(archivoImagenNuevo);
+    setPreviewLocalNuevo(url);
+    return () => URL.revokeObjectURL(url);
+  }, [archivoImagenNuevo]);
+
+  // Generar ObjectURL en vivo cuando el admin selecciona una foto local (Editar)
+  useEffect(() => {
+    if (!archivoImagenEditar) {
+      setPreviewLocalEditar('');
+      return;
+    }
+    const url = URL.createObjectURL(archivoImagenEditar);
+    setPreviewLocalEditar(url);
+    return () => URL.revokeObjectURL(url);
+  }, [archivoImagenEditar]);
+
+  // Cerrar el modal de edición con la tecla Escape
+  useEffect(() => {
+    if (!productoEditando) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setProductoEditando(null);
+        setModalErrorMsg('');
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [productoEditando]);
 
   const cargarDatosBackoffice = async () => {
     try {
       const [resGanancias, resProductos, resMarcas, resArbol, resTurnos] = await Promise.all([
         axiosClient.get('/ordenes/ganancias'),
-        axiosClient.get('/productos'),
+        axiosClient.get('/productos', { params: { pagina: 1, tamanioPagina: 1500 } }),
         axiosClient.get('/categorias/marcas'),
         axiosClient.get('/categorias/arbol'),
         axiosClient.get('/taller/turnos').catch(() => ({ data: [] }))
       ]);
 
       setMetricas(resGanancias.data);
-      const listaProd = Array.isArray(resProductos.data) ? resProductos.data : (resProductos.data?.items || []);
+      const listaProd = Array.isArray(resProductos.data)
+        ? resProductos.data
+        : resProductos.data?.items || [];
       setProductos(listaProd);
       setMarcas(resMarcas.data);
       setTurnosTaller(resTurnos.data || []);
@@ -125,7 +180,9 @@ export default function BackofficeAdminPage() {
       tipoProducto: datos.tipoProducto,
       precio: Number(datos.precio) || 0,
       precioDescuento:
-        datos.precioDescuento !== '' && datos.precioDescuento !== null && Number(datos.precioDescuento) > 0
+        datos.precioDescuento !== '' &&
+        datos.precioDescuento !== null &&
+        Number(datos.precioDescuento) > 0
           ? Number(datos.precioDescuento)
           : null,
       stock: Number(datos.stock) || 0,
@@ -134,11 +191,15 @@ export default function BackofficeAdminPage() {
       talleCuadro: datos.talleCuadro?.trim() || null,
       material: datos.material?.trim() || null,
       velocidades:
-        datos.velocidades !== '' && datos.velocidades !== null && Number(datos.velocidades) > 0
+        datos.velocidades !== '' &&
+        datos.velocidades !== null &&
+        Number(datos.velocidades) > 0
           ? Number(datos.velocidades)
           : null,
       pesoGramos:
-        datos.pesoGramos !== '' && datos.pesoGramos !== null && Number(datos.pesoGramos) > 0
+        datos.pesoGramos !== '' &&
+        datos.pesoGramos !== null &&
+        Number(datos.pesoGramos) > 0
           ? Number(datos.pesoGramos)
           : null,
       destacado: Boolean(datos.destacado),
@@ -160,12 +221,18 @@ export default function BackofficeAdminPage() {
       if (archivoImagenNuevo) {
         const formData = new FormData();
         formData.append('archivo', archivoImagenNuevo);
-        await axiosClient.post(`/productos/${prodCreado.id}/imagenes?esPrincipal=true`, formData, {
-          headers: { 'Content-Type': 'multipart/form-data' }
-        });
+        await axiosClient.post(
+          `/productos/${prodCreado.id}/imagenes?esPrincipal=true`,
+          formData,
+          {
+            headers: { 'Content-Type': 'multipart/form-data' }
+          }
+        );
       }
 
-      setMensaje(`✅ Producto "${prodCreado.nombre}" (SKU: ${prodCreado.sku}) publicado con éxito.`);
+      setMensaje(
+        `✓ Producto "${prodCreado.nombre}" (SKU: #${prodCreado.sku}) publicado con éxito.`
+      );
       setNuevoProducto({
         ...FORM_INICIAL,
         categoriaId: subcategorias[0]?.id || '',
@@ -185,6 +252,7 @@ export default function BackofficeAdminPage() {
   const abrirModalEditar = (prod) => {
     setMensaje('');
     setErrorMsg('');
+    setModalErrorMsg('');
     setArchivoImagenEditar(null);
     const imgUrlActual = obtenerImagenProducto(prod);
 
@@ -207,7 +275,7 @@ export default function BackofficeAdminPage() {
       velocidades: prod.velocidades ?? '',
       pesoGramos: prod.pesoGramos ?? '',
       destacado: Boolean(prod.destacado),
-      imagenUrl: imgUrlActual || ''
+      imagenUrl: imgUrlActual?.startsWith('data:image/svg') ? '' : imgUrlActual || ''
     });
   };
 
@@ -218,6 +286,7 @@ export default function BackofficeAdminPage() {
 
     setMensaje('');
     setErrorMsg('');
+    setModalErrorMsg('');
     setGuardando(true);
 
     try {
@@ -227,34 +296,47 @@ export default function BackofficeAdminPage() {
       if (archivoImagenEditar) {
         const formData = new FormData();
         formData.append('archivo', archivoImagenEditar);
-        await axiosClient.post(`/productos/${productoEditando.id}/imagenes?esPrincipal=true`, formData, {
-          headers: { 'Content-Type': 'multipart/form-data' }
-        });
+        await axiosClient.post(
+          `/productos/${productoEditando.id}/imagenes?esPrincipal=true`,
+          formData,
+          {
+            headers: { 'Content-Type': 'multipart/form-data' }
+          }
+        );
       }
 
       setMensaje(
-        `✅ Artículo "${productoEditando.nombre}" (SKU: #${productoEditando.sku}) actualizado correctamente.`
+        `✓ Artículo "${productoEditando.nombre}" (SKU: #${productoEditando.sku}) actualizado correctamente.`
       );
       setProductoEditando(null);
       setArchivoImagenEditar(null);
       await cargarDatosBackoffice();
     } catch (err) {
-      setErrorMsg(err.response?.data?.mensaje || 'No se pudieron guardar los cambios del producto.');
+      // Se muestra DENTRO del modal para que no quede oculto detrás del backdrop
+      setModalErrorMsg(
+        err.response?.data?.mensaje ||
+          'No se pudieron guardar los cambios del producto. Verificá los campos obligatorios.'
+      );
     } finally {
       setGuardando(false);
     }
   };
 
-  // 4. ACTUALIZAR STOCK RÁPIDO
+  // 4. ACTUALIZAR STOCK RÁPIDO (Actualización optimista en estado local + PATCH)
   const handleActualizarStock = async (productoId, nuevoStock) => {
+    const stockValidado = Math.max(0, Number(nuevoStock) || 0);
+    setProductos((prev) =>
+      prev.map((p) => (p.id === productoId ? { ...p, stock: stockValidado } : p))
+    );
+
     try {
       await axiosClient.patch(`/productos/${productoId}/stock`, {
-        cantidadStock: Number(nuevoStock)
+        cantidadStock: stockValidado
       });
-      setMensaje(`Stock actualizado para el artículo #${productoId}.`);
-      cargarDatosBackoffice();
+      setMensaje(`✓ Stock actualizado a ${stockValidado} u. para el artículo #${productoId}.`);
     } catch (err) {
       setErrorMsg(err.response?.data?.mensaje || 'No se pudo actualizar el stock.');
+      cargarDatosBackoffice();
     }
   };
 
@@ -265,7 +347,7 @@ export default function BackofficeAdminPage() {
     try {
       await axiosClient.delete(`/productos/${productoAEliminar.id}`);
       setMensaje(
-        `El producto "${productoAEliminar.nombre}" (SKU: ${productoAEliminar.sku}) fue eliminado del catálogo.`
+        `✓ El producto "${productoAEliminar.nombre}" (SKU: #${productoAEliminar.sku}) fue eliminado del catálogo.`
       );
       setProductoAEliminar(null);
       cargarDatosBackoffice();
@@ -277,14 +359,19 @@ export default function BackofficeAdminPage() {
 
   // 6. ACTUALIZAR ESTADO DE TURNO DE TALLER
   const handleCambiarEstadoTurno = async (turnoId, nuevoEstado) => {
+    setTurnosTaller((prev) =>
+      prev.map((t) => (t.id === turnoId ? { ...t, estado: nuevoEstado } : t))
+    );
     try {
       await axiosClient.patch(`/taller/turnos/${turnoId}`, {
         estado: nuevoEstado
       });
-      setMensaje(`Estado del turno #${turnoId} actualizado a "${nuevoEstado}".`);
-      cargarDatosBackoffice();
+      const label =
+        ESTADOS_TURNO.find((e) => e.id === nuevoEstado)?.label || nuevoEstado;
+      setMensaje(`✓ Estado del turno #${turnoId} actualizado a "${label}".`);
     } catch (err) {
       setErrorMsg(err.response?.data?.mensaje || 'No se pudo actualizar el turno de taller.');
+      cargarDatosBackoffice();
     }
   };
 
@@ -317,355 +404,474 @@ export default function BackofficeAdminPage() {
   const porPagina = 40;
   const totalPags = Math.max(1, Math.ceil(productosFiltrados.length / porPagina));
   const pagActual = Math.min(paginaAdmin, totalPags);
-  const itemsPagina = productosFiltrados.slice((pagActual - 1) * porPagina, pagActual * porPagina);
+  const itemsPagina = productosFiltrados.slice(
+    (pagActual - 1) * porPagina,
+    pagActual * porPagina
+  );
 
-  // Renderizador reutilizable de campos de formulario (Nuevo y Editar)
-  const renderCamposFormularioProducto = (datos, setDatos, archivo, setArchivo) => (
-    <>
-      <div className="form-row-3">
-        <label>
-          Código SKU
-          <input
-            type="text"
-            required
-            className="input-control"
-            placeholder="Ej. 001712"
-            value={datos.sku}
-            onChange={(e) => setDatos({ ...datos, sku: e.target.value })}
-          />
-        </label>
+  const obtenerClaseEstado = (estado) => {
+    const est = String(estado || '').toLowerCase();
+    if (est.includes('listo') || est.includes('entregado')) return 'status-pill-ok';
+    if (est.includes('proceso')) return 'status-pill-progress';
+    return 'status-pill-scheduled';
+  };
 
-        <label>
-          Tipo de Artículo
-          <select
-            className="input-control"
-            value={datos.tipoProducto}
-            onChange={(e) => setDatos({ ...datos, tipoProducto: e.target.value })}
-          >
-            <option value="Bicicleta">Bicicleta Completa</option>
-            <option value="Repuesto">Repuesto / Componente</option>
-            <option value="Cubierta">Cámara / Cubierta</option>
-            <option value="Accesorio">Accesorio / Indumentaria</option>
-          </select>
-        </label>
+  const formatearEstado = (estado) => {
+    if (estado === 'EnProceso') return 'En Proceso';
+    return estado || 'Programado';
+  };
 
-        <label>
-          Marca Oficial
-          <select
-            className="input-control"
-            required
-            value={datos.marcaId}
-            onChange={(e) => setDatos({ ...datos, marcaId: Number(e.target.value) })}
-          >
-            <option value="" disabled>Seleccionar marca...</option>
-            {marcas.map((m) => (
-              <option key={m.id} value={m.id}>{m.nombre}</option>
-            ))}
-          </select>
-        </label>
-      </div>
+  // Renderizador reutilizable de campos de formulario (Agrupado en 3 bloques con revelación progresiva)
+  const renderCamposFormularioProducto = (
+    datos,
+    setDatos,
+    archivo,
+    setArchivo,
+    previewLocalUrl
+  ) => {
+    const esBicicleta = datos.tipoProducto === 'Bicicleta';
+    const esAccesorio = datos.tipoProducto === 'Accesorio';
+    const urlVistaPrevia = previewLocalUrl || datos.imagenUrl || '';
 
-      <div className="form-row-2">
-        <label>
-          Nombre del Artículo
-          <input
-            type="text"
-            required
-            className="input-control"
-            placeholder="Ej. BICICLETA TENTACION ROD. 26 FULL"
-            value={datos.nombre}
-            onChange={(e) => setDatos({ ...datos, nombre: e.target.value })}
-          />
-        </label>
+    return (
+      <div className="admin-form-sections">
+        {/* Bloque 1: Identificación y Clasificación */}
+        <div className="admin-form-block">
+          <div className="admin-block-header">
+            <span className="step-num-badge">1</span>
+            <h4>Identificación y Clasificación</h4>
+          </div>
 
-        <label>
-          Rubro / Subcategoría
-          <select
-            className="input-control"
-            required
-            value={datos.categoriaId}
-            onChange={(e) => setDatos({ ...datos, categoriaId: Number(e.target.value) })}
-          >
-            <option value="" disabled>Seleccionar rubro...</option>
-            {subcategorias.map((sc) => (
-              <option key={sc.id} value={sc.id}>
-                {sc.padreNombre} › {sc.nombre}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-
-      <div className="form-row-3">
-        <label>
-          Precio de Lista ($)
-          <input
-            type="number"
-            required
-            min="0"
-            step="any"
-            className="input-control"
-            value={datos.precio}
-            onChange={(e) => setDatos({ ...datos, precio: e.target.value })}
-          />
-        </label>
-
-        <label>
-          Precio Promocional / Descuento ($) <small style={{ color: 'var(--muted)' }}>(Opcional)</small>
-          <input
-            type="number"
-            min="0"
-            step="any"
-            className="input-control"
-            placeholder="Dejar vacío si no aplica"
-            value={datos.precioDescuento}
-            onChange={(e) => setDatos({ ...datos, precioDescuento: e.target.value })}
-          />
-        </label>
-
-        <div className="form-row-2" style={{ gap: '0.65rem' }}>
-          <label>
-            Stock Actual
-            <input
-              type="number"
-              required
-              min="0"
-              className="input-control"
-              value={datos.stock}
-              onChange={(e) => setDatos({ ...datos, stock: e.target.value })}
-            />
-          </label>
-          <label>
-            Alerta Mín.
-            <input
-              type="number"
-              required
-              min="0"
-              className="input-control"
-              value={datos.stockMinimoAlerta}
-              onChange={(e) => setDatos({ ...datos, stockMinimoAlerta: e.target.value })}
-            />
-          </label>
-        </div>
-      </div>
-
-      <div className="form-row-3">
-        <label>
-          Rodado / Medida
-          <input
-            type="text"
-            className="input-control"
-            placeholder='Ej. 29", 26", 20", 16"'
-            value={datos.rodado}
-            onChange={(e) => setDatos({ ...datos, rodado: e.target.value })}
-          />
-        </label>
-
-        <label>
-          Talle de Cuadro
-          <input
-            type="text"
-            className="input-control"
-            placeholder="Ej. S / M, M / L, Junior"
-            value={datos.talleCuadro}
-            onChange={(e) => setDatos({ ...datos, talleCuadro: e.target.value })}
-          />
-        </label>
-
-        <label>
-          Material
-          <input
-            type="text"
-            className="input-control"
-            placeholder="Ej. Aluminio 6061, Acero Hi-Ten"
-            value={datos.material}
-            onChange={(e) => setDatos({ ...datos, material: e.target.value })}
-          />
-        </label>
-      </div>
-
-      <div className="form-row-3">
-        <label>
-          Velocidades (Transmisión)
-          <input
-            type="number"
-            min="1"
-            max="36"
-            className="input-control"
-            placeholder="Ej. 21, 18, 12, 9, 1"
-            value={datos.velocidades}
-            onChange={(e) => setDatos({ ...datos, velocidades: e.target.value })}
-          />
-        </label>
-
-        <label>
-          Peso Declarado (gramos) <small style={{ color: 'var(--muted)' }}>(Opcional)</small>
-          <input
-            type="number"
-            min="0"
-            className="input-control"
-            placeholder="Ej. 13400"
-            value={datos.pesoGramos}
-            onChange={(e) => setDatos({ ...datos, pesoGramos: e.target.value })}
-          />
-        </label>
-
-        <label style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', paddingTop: '1.65rem', cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            checked={Boolean(datos.destacado)}
-            onChange={(e) => setDatos({ ...datos, destacado: e.target.checked })}
-            style={{ width: 18, height: 18, accentColor: 'var(--primary)' }}
-          />
-          <span>⭐ Destacar en el Carrusel de Inicio</span>
-        </label>
-      </div>
-
-      <label>
-        Descripción Técnica Completa
-        <textarea
-          rows={3}
-          required
-          className="input-control"
-          placeholder="Describí las especificaciones técnicas, materiales, componentes y uso recomendado..."
-          value={datos.descripcion}
-          onChange={(e) => setDatos({ ...datos, descripcion: e.target.value })}
-        />
-      </label>
-
-      <div className="form-row-2" style={{ alignItems: 'center' }}>
-        <div>
-          <label>
-            URL de la Foto del Artículo (Directa)
-            <input
-              type="url"
-              className="input-control"
-              placeholder="https://..."
-              value={datos.imagenUrl}
-              onChange={(e) => setDatos({ ...datos, imagenUrl: e.target.value })}
-            />
-          </label>
-          <label style={{ marginTop: '0.75rem', display: 'block' }}>
-            O subir archivo de imagen desde tu PC (Cloudinary)
-            <input
-              type="file"
-              accept=".jpg,.jpeg,.png,.webp,.avif"
-              className="input-control"
-              onChange={(e) => setArchivo(e.target.files?.[0] || null)}
-            />
-          </label>
-        </div>
-
-        <div style={{ textAlign: 'center' }}>
-          <small style={{ color: 'var(--muted)', display: 'block', marginBottom: '0.4rem' }}>
-            Vista previa de encuadre
-          </small>
-          <div
-            style={{
-              width: 180,
-              height: 125,
-              margin: '0 auto',
-              background: '#ffffff',
-              borderRadius: 12,
-              padding: 8,
-              border: '1px solid var(--border)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}
-          >
-            {datos.imagenUrl ? (
-              <img
-                src={datos.imagenUrl}
-                alt="Vista previa"
-                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+          <div className="form-row-3">
+            <label>
+              Código SKU Oficial
+              <input
+                type="text"
+                required
+                className="input-control"
+                placeholder="Ej. 001713"
+                value={datos.sku}
+                onChange={(e) => setDatos({ ...datos, sku: e.target.value })}
               />
-            ) : (
-              <span style={{ color: '#64748B', fontSize: '0.78rem' }}>Sin imagen</span>
+            </label>
+
+            <label>
+              Tipo de Artículo
+              <select
+                className="input-control"
+                value={datos.tipoProducto}
+                onChange={(e) => setDatos({ ...datos, tipoProducto: e.target.value })}
+              >
+                <option value="Bicicleta">Bicicleta Completa</option>
+                <option value="Repuesto">Repuesto / Componente</option>
+                <option value="Cubierta">Cámara / Cubierta</option>
+                <option value="Accesorio">Accesorio / Indumentaria</option>
+              </select>
+            </label>
+
+            <label>
+              Marca Oficial
+              <select
+                className="input-control"
+                required
+                value={datos.marcaId}
+                onChange={(e) => setDatos({ ...datos, marcaId: Number(e.target.value) })}
+              >
+                <option value="" disabled>
+                  Seleccionar marca...
+                </option>
+                {marcas.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.nombre}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="form-row-2">
+            <label>
+              Nombre Comercial del Artículo
+              <input
+                type="text"
+                required
+                className="input-control"
+                placeholder="Ej. BICICLETA TENTACION ROD. 26 FULL"
+                value={datos.nombre}
+                onChange={(e) => setDatos({ ...datos, nombre: e.target.value })}
+              />
+            </label>
+
+            <label>
+              Rubro / Subcategoría
+              <select
+                className="input-control"
+                required
+                value={datos.categoriaId}
+                onChange={(e) =>
+                  setDatos({ ...datos, categoriaId: Number(e.target.value) })
+                }
+              >
+                <option value="" disabled>
+                  Seleccionar rubro...
+                </option>
+                {subcategorias.map((sc) => (
+                  <option key={sc.id} value={sc.id}>
+                    {sc.padreNombre} › {sc.nombre}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </div>
+
+        {/* Bloque 2: Precio e Inventario */}
+        <div className="admin-form-block">
+          <div className="admin-block-header">
+            <span className="step-num-badge">2</span>
+            <h4>Precio, Oferta e Inventario</h4>
+          </div>
+
+          <div className="form-row-3">
+            <label>
+              Precio de Lista ($)
+              <input
+                type="number"
+                required
+                min="0"
+                step="any"
+                className="input-control"
+                value={datos.precio}
+                onChange={(e) => setDatos({ ...datos, precio: e.target.value })}
+              />
+            </label>
+
+            <label>
+              Precio Promocional ($) <small style={{ color: 'var(--muted)' }}>(Opcional)</small>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                className="input-control"
+                placeholder="Vacío si no tiene descuento"
+                value={datos.precioDescuento}
+                onChange={(e) => setDatos({ ...datos, precioDescuento: e.target.value })}
+              />
+            </label>
+
+            <div className="form-row-2" style={{ gap: '0.65rem' }}>
+              <label>
+                Stock Actual
+                <input
+                  type="number"
+                  required
+                  min="0"
+                  className="input-control"
+                  value={datos.stock}
+                  onChange={(e) => setDatos({ ...datos, stock: e.target.value })}
+                />
+              </label>
+              <label>
+                Alerta Mín.
+                <input
+                  type="number"
+                  required
+                  min="0"
+                  className="input-control"
+                  value={datos.stockMinimoAlerta}
+                  onChange={(e) =>
+                    setDatos({ ...datos, stockMinimoAlerta: e.target.value })
+                  }
+                />
+              </label>
+            </div>
+          </div>
+
+          <label className="admin-featured-checkbox">
+            <input
+              type="checkbox"
+              checked={Boolean(datos.destacado)}
+              onChange={(e) => setDatos({ ...datos, destacado: e.target.checked })}
+            />
+            <span>Destacar este artículo en la Vitrina Principal (Inicio)</span>
+          </label>
+        </div>
+
+        {/* Bloque 3: Especificaciones Técnicas (con revelación progresiva según Tipo) & Fotografía */}
+        <div className="admin-form-block">
+          <div className="admin-block-header">
+            <span className="step-num-badge">3</span>
+            <h4>Ficha Técnica &amp; Fotografía</h4>
+          </div>
+
+          <div className="form-row-3">
+            {!esAccesorio && (
+              <label>
+                Rodado / Medida
+                <input
+                  type="text"
+                  className="input-control"
+                  placeholder='Ej. 29", 26", 20", 700c'
+                  value={datos.rodado}
+                  onChange={(e) => setDatos({ ...datos, rodado: e.target.value })}
+                />
+              </label>
             )}
+
+            {esBicicleta && (
+              <label>
+                Talle de Cuadro
+                <input
+                  type="text"
+                  className="input-control"
+                  placeholder="Ej. S / M, M / L, 54cm, Junior"
+                  value={datos.talleCuadro}
+                  onChange={(e) => setDatos({ ...datos, talleCuadro: e.target.value })}
+                />
+              </label>
+            )}
+
+            <label>
+              Material Principal
+              <input
+                type="text"
+                className="input-control"
+                placeholder="Ej. Aluminio 6061, Acero Hi-Ten"
+                value={datos.material}
+                onChange={(e) => setDatos({ ...datos, material: e.target.value })}
+              />
+            </label>
+
+            {(esBicicleta || datos.tipoProducto === 'Repuesto') && (
+              <label>
+                Velocidades (Transmisión)
+                <input
+                  type="number"
+                  min="1"
+                  max="36"
+                  className="input-control"
+                  placeholder="Ej. 21, 12, 10, 9, 6"
+                  value={datos.velocidades}
+                  onChange={(e) => setDatos({ ...datos, velocidades: e.target.value })}
+                />
+              </label>
+            )}
+
+            <label>
+              Peso Declarado (gramos) <small style={{ color: 'var(--muted)' }}>(Opcional)</small>
+              <input
+                type="number"
+                min="0"
+                className="input-control"
+                placeholder="Ej. 13400"
+                value={datos.pesoGramos}
+                onChange={(e) => setDatos({ ...datos, pesoGramos: e.target.value })}
+              />
+            </label>
+          </div>
+
+          <label>
+            Descripción Técnica Completa
+            <textarea
+              rows={3}
+              required
+              className="input-control"
+              placeholder="Describí las especificaciones técnicas, materiales, componentes y uso recomendado..."
+              value={datos.descripcion}
+              onChange={(e) => setDatos({ ...datos, descripcion: e.target.value })}
+            />
+          </label>
+
+          <div className="admin-media-upload-grid">
+            <div>
+              <label>
+                URL de la Foto del Artículo (Directa)
+                <input
+                  type="url"
+                  className="input-control"
+                  placeholder="https://... o /img/..."
+                  value={datos.imagenUrl}
+                  onChange={(e) => setDatos({ ...datos, imagenUrl: e.target.value })}
+                />
+              </label>
+              <label style={{ marginTop: '0.75rem', display: 'block' }}>
+                O subir archivo de imagen desde tu PC (Cloudinary)
+                <input
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp,.avif"
+                  className="input-control"
+                  onChange={(e) => setArchivo(e.target.files?.[0] || null)}
+                />
+              </label>
+            </div>
+
+            <div className="admin-preview-column">
+              <small className="admin-preview-label">
+                {previewLocalUrl ? 'Vista previa de archivo local' : 'Vista previa de encuadre'}
+              </small>
+              <div className="admin-image-preview-box">
+                {urlVistaPrevia ? (
+                  <img
+                    src={urlVistaPrevia}
+                    alt="Vista previa del artículo"
+                  />
+                ) : (
+                  <span className="admin-no-image-hint">Sin imagen cargada</span>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </div>
-    </>
-  );
+    );
+  };
 
   return (
     <div className="container page-section">
       <header className="clean-section-header">
         <div>
-          <span className="section-tag">ADMINISTRACIÓN · EL CAIRO</span>
+          <span className="section-tag">ADMINISTRACIÓN OFICIAL · EL CAIRO</span>
           <h1>Panel de Control e Inventario</h1>
           <p className="subtitle">
-            Creá, editá o actualizá precios, fotos, descripciones y stock de los {productos.length} artículos del catálogo.
+            Gestioná precios, fotos, descripciones, stock en tiempo real y turnos de taller de los{' '}
+            {productos.length} artículos del catálogo.
           </p>
         </div>
 
-        <div className="filter-chips">
+        <div className="filter-chips" role="tablist" aria-label="Secciones del panel administrador">
           <button
             type="button"
-            className={`chip ${tabActiva === 'inventario' ? 'chip-active' : ''}`}
+            role="tab"
+            aria-selected={tabActiva === 'inventario'}
+            className={`chip admin-tab-chip ${tabActiva === 'inventario' ? 'chip-active' : ''}`}
             onClick={() => setTabActiva('inventario')}
           >
-            📦 Inventario & Editar ({productos.length})
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+              <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+              <line x1="12" y1="22.08" x2="12" y2="12" />
+            </svg>
+            <span>Inventario ({productos.length})</span>
           </button>
+
           <button
             type="button"
-            className={`chip ${tabActiva === 'nuevo' ? 'chip-active' : ''}`}
+            role="tab"
+            aria-selected={tabActiva === 'nuevo'}
+            className={`chip admin-tab-chip ${tabActiva === 'nuevo' ? 'chip-active' : ''}`}
             onClick={() => setTabActiva('nuevo')}
           >
-            + Nuevo Producto
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            <span>Nuevo Producto</span>
           </button>
+
           <button
             type="button"
-            className={`chip ${tabActiva === 'metricas' ? 'chip-active' : ''}`}
+            role="tab"
+            aria-selected={tabActiva === 'metricas'}
+            className={`chip admin-tab-chip ${tabActiva === 'metricas' ? 'chip-active' : ''}`}
             onClick={() => setTabActiva('metricas')}
           >
-            📊 Resumen & Ganancias
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <line x1="18" y1="20" x2="18" y2="10" />
+              <line x1="12" y1="20" x2="12" y2="4" />
+              <line x1="6" y1="20" x2="6" y2="14" />
+            </svg>
+            <span>Resumen &amp; Ganancias</span>
           </button>
+
           <button
             type="button"
-            className={`chip ${tabActiva === 'turnos' ? 'chip-active' : ''}`}
+            role="tab"
+            aria-selected={tabActiva === 'turnos'}
+            className={`chip admin-tab-chip ${tabActiva === 'turnos' ? 'chip-active' : ''}`}
             onClick={() => setTabActiva('turnos')}
           >
-            🔧 Turnos Taller ({turnosTaller.length})
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+            </svg>
+            <span>Turnos Taller ({turnosTaller.length})</span>
           </button>
         </div>
       </header>
 
-      {mensaje && <div className="alert-success">{mensaje}</div>}
-      {errorMsg && <div className="alert-error">{errorMsg}</div>}
+      {mensaje && (
+        <div className="alert-success" role="status" aria-live="polite">
+          {mensaje}
+        </div>
+      )}
+      {errorMsg && (
+        <div className="alert-error" role="alert">
+          {errorMsg}
+        </div>
+      )}
 
       {/* =====================================================================
           VISTA 1: INVENTARIO, FILTROS Y EDICIÓN DE CUALQUIER PRODUCTO
          ===================================================================== */}
       {tabActiva === 'inventario' && (
         <div className="card-panel">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
-            <input
-              type="text"
-              className="input-control"
-              style={{ maxWidth: '420px', marginTop: 0 }}
-              placeholder="Buscar artículo por código SKU, nombre, marca o rubro..."
-              value={busquedaAdmin}
-              onChange={(e) => {
-                setBusquedaAdmin(e.target.value);
-                setPaginaAdmin(1);
-              }}
-            />
+          <div className="admin-inventory-toolbar">
+            <div className="catalog-search-form" style={{ maxWidth: 420 }}>
+              <svg
+                className="search-input-icon"
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                type="search"
+                className="input-control search-input-with-icon"
+                aria-label="Buscar artículo en inventario por código SKU, nombre, marca o rubro"
+                placeholder="Buscar por código SKU, nombre, marca o rubro..."
+                value={busquedaAdmin}
+                onChange={(e) => {
+                  setBusquedaAdmin(e.target.value);
+                  setPaginaAdmin(1);
+                }}
+              />
+              {busquedaAdmin && (
+                <button
+                  type="button"
+                  className="search-clear-inline"
+                  onClick={() => {
+                    setBusquedaAdmin('');
+                    setPaginaAdmin(1);
+                  }}
+                  aria-label="Limpiar búsqueda de inventario"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
 
-            <div className="filter-chips" style={{ flexWrap: 'wrap' }}>
+            <div className="filter-chips" role="tablist" aria-label="Filtrar inventario por categoría o estado">
               {[
                 { id: 'Todos', label: 'Todos' },
                 { id: 'Bicicleta', label: 'Bicicletas' },
                 { id: 'Repuesto', label: 'Repuestos' },
                 { id: 'Cubierta', label: 'Cámaras y Cubiertas' },
                 { id: 'Accesorio', label: 'Accesorios' },
-                { id: 'Destacados', label: '⭐ Destacados' },
-                { id: 'BajoStock', label: '⚠️ Bajo Stock' }
+                { id: 'Destacados', label: 'Destacados' },
+                { id: 'BajoStock', label: 'Bajo Stock' }
               ].map((f) => (
                 <button
                   key={f.id}
                   type="button"
+                  role="tab"
+                  aria-selected={filtroTipoAdmin === f.id}
                   className={`chip ${filtroTipoAdmin === f.id ? 'chip-active' : ''}`}
                   onClick={() => {
                     setFiltroTipoAdmin(f.id);
@@ -678,23 +884,26 @@ export default function BackofficeAdminPage() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem', color: '#94A3B8', fontSize: '0.88rem' }}>
+          <div className="catalog-results-meta">
             <span>
-              Mostrando <strong>{itemsPagina.length}</strong> de <strong>{productosFiltrados.length}</strong> artículos filtrados
+              Mostrando <strong>{itemsPagina.length}</strong> de{' '}
+              <strong>{productosFiltrados.length}</strong> artículos filtrados
             </span>
-            <span>Página {pagActual} de {totalPags}</span>
+            <span>
+              Página <strong>{pagActual}</strong> de <strong>{totalPags}</strong>
+            </span>
           </div>
 
           <div className="stock-table-wrap">
-            <table className="stock-table">
+            <table className="stock-table responsive-stack-table">
               <thead>
                 <tr>
                   <th>Foto</th>
                   <th>SKU</th>
                   <th>Artículo</th>
-                  <th>Tipo / Rubro / Marca</th>
+                  <th>Clasificación</th>
                   <th>Precio</th>
-                  <th>Stock</th>
+                  <th>Control de Stock</th>
                   <th>Acciones</th>
                 </tr>
               </thead>
@@ -703,35 +912,26 @@ export default function BackofficeAdminPage() {
                   const foto = obtenerImagenProducto(p);
                   return (
                     <tr key={p.id}>
-                      <td>
-                        <div
-                          style={{
-                            width: 56,
-                            height: 42,
-                            background: '#ffffff',
-                            borderRadius: 8,
-                            padding: 3,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            border: '1px solid var(--border)'
-                          }}
-                        >
+                      <td data-label="Foto">
+                        <div className="admin-table-thumb">
                           <img
                             src={foto}
                             alt={p.nombre}
-                            style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                            width="56"
+                            height="42"
                             loading="lazy"
                           />
                         </div>
                       </td>
-                      <td>
-                        <code>{p.sku}</code>
+                      <td data-label="SKU">
+                        <code>#{p.sku}</code>
                         {p.destacado && (
-                          <span title="Destacado en Inicio" style={{ marginLeft: 4 }}>⭐</span>
+                          <span className="admin-featured-dot" title="Destacado en Inicio">
+                            Vitrina
+                          </span>
                         )}
                       </td>
-                      <td>
+                      <td data-label="Artículo">
                         <Link
                           to={`/producto/${p.id}`}
                           className="product-title-link"
@@ -740,19 +940,22 @@ export default function BackofficeAdminPage() {
                           {p.nombre}
                         </Link>
                         {p.rodado && (
-                          <div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
+                          <div className="admin-sub-spec">
                             Rodado {p.rodado} {p.velocidades ? `· ${p.velocidades}v` : ''}
                           </div>
                         )}
                       </td>
-                      <td>
-                        <span className="spec-pill" style={{ marginRight: 6 }}>{p.tipoProducto}</span>
-                        <small>{p.categoriaNombre}</small> · <strong>{p.marcaNombre}</strong>
+                      <td data-label="Clasificación">
+                        <span className="spec-pill" style={{ marginRight: 6 }}>
+                          {p.tipoProducto}
+                        </span>
+                        <small style={{ color: 'var(--muted)' }}>{p.categoriaNombre}</small> ·{' '}
+                        <strong>{p.marcaNombre}</strong>
                       </td>
-                      <td>
+                      <td data-label="Precio">
                         {p.precioDescuento ? (
                           <>
-                            <span className="old-price" style={{ display: 'block' }}>
+                            <span className="old-price">
                               ${p.precio.toLocaleString('es-AR')}
                             </span>
                             <strong style={{ color: 'var(--accent-yellow)' }}>
@@ -763,36 +966,54 @@ export default function BackofficeAdminPage() {
                           <strong>${p.precio.toLocaleString('es-AR')}</strong>
                         )}
                       </td>
-                      <td>
-                        <span className={p.stock <= p.stockMinimoAlerta ? 'stock-out' : 'stock-ok'}>
-                          {p.stock} u.
-                        </span>
-                      </td>
-                      <td>
-                        <div className="demo-btns" style={{ marginTop: 0, flexWrap: 'wrap' }}>
+                      <td data-label="Stock">
+                        <div className="admin-stock-stepper">
                           <button
                             type="button"
-                            className="btn-primary btn-sm"
+                            className="qty-btn btn-xs"
+                            onClick={() =>
+                              handleActualizarStock(p.id, Math.max(0, p.stock - 1))
+                            }
+                            title="Restar 1 unidad"
+                            aria-label={`Restar 1 unidad de ${p.nombre}`}
+                          >
+                            −
+                          </button>
+                          <span
+                            className={`admin-stock-count ${
+                              p.stock <= p.stockMinimoAlerta ? 'stock-out' : 'stock-ok'
+                            }`}
+                          >
+                            {p.stock} u.
+                          </span>
+                          <button
+                            type="button"
+                            className="qty-btn btn-xs"
+                            onClick={() => handleActualizarStock(p.id, p.stock + 1)}
+                            title="Sumar 1 unidad"
+                            aria-label={`Sumar 1 unidad a ${p.nombre}`}
+                          >
+                            +
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-outline btn-xs"
+                            onClick={() => handleActualizarStock(p.id, p.stock + 5)}
+                            title="Sumar 5 unidades al stock"
+                          >
+                            +5
+                          </button>
+                        </div>
+                      </td>
+                      <td data-label="Acciones">
+                        <div className="admin-row-actions">
+                          <button
+                            type="button"
+                            className="btn-outline btn-sm"
                             onClick={() => abrirModalEditar(p)}
                             title="Editar todos los datos del producto"
                           >
-                            ✏️ Editar
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-outline btn-sm"
-                            onClick={() => handleActualizarStock(p.id, Math.max(0, p.stock - 1))}
-                            title="Restar 1 unidad"
-                          >
-                            -1
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-outline btn-sm"
-                            onClick={() => handleActualizarStock(p.id, p.stock + 5)}
-                            title="Sumar 5 unidades"
-                          >
-                            +5
+                            Editar ficha
                           </button>
                           <button
                             type="button"
@@ -812,7 +1033,7 @@ export default function BackofficeAdminPage() {
           </div>
 
           {totalPags > 1 && (
-            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.75rem', marginTop: '1.25rem' }}>
+            <nav className="catalog-pagination" aria-label="Paginación de inventario">
               <button
                 type="button"
                 className="btn-outline btn-sm"
@@ -821,8 +1042,8 @@ export default function BackofficeAdminPage() {
               >
                 ← Anterior
               </button>
-              <span style={{ color: '#E2E8F0', fontSize: '0.9rem' }}>
-                Página {pagActual} de {totalPags}
+              <span className="admin-page-indicator">
+                Página <strong>{pagActual}</strong> de <strong>{totalPags}</strong>
               </span>
               <button
                 type="button"
@@ -832,7 +1053,7 @@ export default function BackofficeAdminPage() {
               >
                 Siguiente →
               </button>
-            </div>
+            </nav>
           )}
         </div>
       )}
@@ -842,19 +1063,22 @@ export default function BackofficeAdminPage() {
          ===================================================================== */}
       {tabActiva === 'nuevo' && (
         <form onSubmit={handleCrearProducto} className="card-panel checkout-form">
-          <h3>Publicar Nuevo Artículo en el Catálogo</h3>
-          <p className="subtitle" style={{ marginBottom: '1rem' }}>
-            Completá los datos técnicos, precio, stock y foto para publicar una bicicleta, repuesto, cubierta o accesorio.
-          </p>
+          <div className="admin-panel-title-group">
+            <h2>Publicar Nuevo Artículo en el Catálogo</h2>
+            <p className="subtitle">
+              Completá los 3 pasos para incorporar una bicicleta, repuesto, cubierta o accesorio a la tienda oficial.
+            </p>
+          </div>
 
           {renderCamposFormularioProducto(
             nuevoProducto,
             setNuevoProducto,
             archivoImagenNuevo,
-            setArchivoImagenNuevo
+            setArchivoImagenNuevo,
+            previewLocalNuevo
           )}
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.25rem' }}>
+          <div className="admin-form-footer-actions">
             <button
               type="button"
               className="btn-outline"
@@ -863,7 +1087,7 @@ export default function BackofficeAdminPage() {
               Cancelar
             </button>
             <button type="submit" disabled={guardando} className="btn-primary">
-              {guardando ? 'Publicando artículo...' : 'Publicar Artículo en Catálogo'}
+              {guardando ? 'Publicando artículo...' : 'Publicar Artículo en Catálogo →'}
             </button>
           </div>
         </form>
@@ -873,7 +1097,7 @@ export default function BackofficeAdminPage() {
           VISTA 3: RESUMEN, GANANCIAS, ALERTAS DE STOCK Y ÓRDENES RECIENTES
          ===================================================================== */}
       {tabActiva === 'metricas' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+        <div className="admin-metrics-stack">
           <div className="kpi-grid">
             <div className="kpi-card">
               <small>Ganancia Total Acumulada</small>
@@ -899,7 +1123,9 @@ export default function BackofficeAdminPage() {
             {/* Alertas de Stock Crítico */}
             <div className="card-panel">
               <div className="section-header-flex">
-                <h3>⚠️ Alertas de Stock Crítico ({metricas.alertasStockCritico?.length || 0})</h3>
+                <h3>
+                  Alertas de Stock Crítico ({metricas.alertasStockCritico?.length || 0})
+                </h3>
                 <button
                   type="button"
                   className="btn-outline btn-sm"
@@ -911,30 +1137,32 @@ export default function BackofficeAdminPage() {
                   Ver todos en Inventario →
                 </button>
               </div>
-              {(!metricas.alertasStockCritico || metricas.alertasStockCritico.length === 0) ? (
-                <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>
-                  Todos los artículos superan el stock mínimo de alerta.
+              {!metricas.alertasStockCritico || metricas.alertasStockCritico.length === 0 ? (
+                <p className="subtitle">
+                  Todos los artículos superan actualmente el stock mínimo de alerta.
                 </p>
               ) : (
                 <div className="stock-table-wrap">
-                  <table className="stock-table">
+                  <table className="stock-table responsive-stack-table">
                     <thead>
                       <tr>
                         <th>SKU</th>
                         <th>Artículo</th>
                         <th>Stock</th>
-                        <th>Acción</th>
+                        <th>Reposición</th>
                       </tr>
                     </thead>
                     <tbody>
                       {metricas.alertasStockCritico.slice(0, 8).map((item) => (
                         <tr key={item.id}>
-                          <td><code>{item.sku}</code></td>
-                          <td>{item.nombre}</td>
-                          <td>
+                          <td data-label="SKU">
+                            <code>#{item.sku}</code>
+                          </td>
+                          <td data-label="Artículo">{item.nombre}</td>
+                          <td data-label="Stock">
                             <span className="stock-out">{item.stock} u.</span>
                           </td>
-                          <td>
+                          <td data-label="Reposición">
                             <button
                               type="button"
                               className="btn-outline btn-sm"
@@ -953,29 +1181,39 @@ export default function BackofficeAdminPage() {
 
             {/* Órdenes de Compra Recientes */}
             <div className="card-panel">
-              <h3>🛒 Últimas Órdenes de Compra</h3>
-              {(!metricas.ordenesRecientes || metricas.ordenesRecientes.length === 0) ? (
-                <p style={{ color: 'var(--muted)', fontSize: '0.9rem', marginTop: '0.5rem' }}>
+              <div className="section-header-flex">
+                <h3>Últimas Órdenes de Compra</h3>
+              </div>
+              {!metricas.ordenesRecientes || metricas.ordenesRecientes.length === 0 ? (
+                <p className="subtitle">
                   Todavía no se registraron órdenes de compra.
                 </p>
               ) : (
-                <div className="stock-table-wrap" style={{ marginTop: '0.5rem' }}>
-                  <table className="stock-table">
+                <div className="stock-table-wrap">
+                  <table className="stock-table responsive-stack-table">
                     <thead>
                       <tr>
                         <th>Orden</th>
                         <th>Cliente</th>
-                        <th>Pago</th>
+                        <th>Medio de Pago</th>
                         <th>Total</th>
                       </tr>
                     </thead>
                     <tbody>
                       {metricas.ordenesRecientes.map((o) => (
                         <tr key={o.id}>
-                          <td><code>{o.numeroOrden}</code></td>
-                          <td>{o.cliente}</td>
-                          <td><small>{o.metodoPago}</small></td>
-                          <td><strong>${o.montoTotal.toLocaleString('es-AR')}</strong></td>
+                          <td data-label="Orden">
+                            <code>{o.numeroOrden}</code>
+                          </td>
+                          <td data-label="Cliente">{o.cliente}</td>
+                          <td data-label="Pago">
+                            <small style={{ color: 'var(--text-secondary)' }}>
+                              {o.metodoPago}
+                            </small>
+                          </td>
+                          <td data-label="Total">
+                            <strong>${o.montoTotal.toLocaleString('es-AR')}</strong>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -992,57 +1230,70 @@ export default function BackofficeAdminPage() {
          ===================================================================== */}
       {tabActiva === 'turnos' && (
         <div className="card-panel">
-          <h3>🔧 Turnos de Taller Mecánico Agendados</h3>
-          <p className="subtitle" style={{ marginBottom: '1rem' }}>
-            Administrá el estado de las bicicletas ingresadas al taller (Programado, En Proceso, Listo y Entregado).
-          </p>
+          <div className="admin-panel-title-group">
+            <h2>Turnos de Taller Mecánico Agendados</h2>
+            <p className="subtitle">
+              Actualizá el estado de las bicicletas ingresadas al laboratorio mecánico.
+            </p>
+          </div>
 
           {turnosTaller.length === 0 ? (
-            <p style={{ color: 'var(--muted)' }}>No hay turnos de taller registrados por el momento.</p>
+            <p className="subtitle">No hay turnos de taller registrados por el momento.</p>
           ) : (
             <div className="stock-table-wrap">
-              <table className="stock-table">
+              <table className="stock-table responsive-stack-table">
                 <thead>
                   <tr>
-                    <th>ID</th>
+                    <th>Orden</th>
                     <th>Cliente</th>
                     <th>Servicio / Bicicleta</th>
                     <th>Fecha Programada</th>
                     <th>Importe</th>
-                    <th>Estado</th>
-                    <th>Cambiar Estado</th>
+                    <th>Estado Actual</th>
+                    <th>Actualizar Estado</th>
                   </tr>
                 </thead>
                 <tbody>
                   {turnosTaller.map((t) => (
                     <tr key={t.id}>
-                      <td><code>#{t.id}</code></td>
-                      <td>
+                      <td data-label="Orden">
+                        <code>#{t.id}</code>
+                      </td>
+                      <td data-label="Cliente">
                         <strong>{t.cliente}</strong>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>{t.clienteEmail}</div>
+                        <div className="admin-sub-spec">{t.clienteEmail}</div>
                       </td>
-                      <td>
+                      <td data-label="Servicio / Bici">
                         <strong>{t.servicio}</strong>
-                        <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>{t.detallesBicicleta}</div>
+                        <div className="admin-sub-spec">{t.detallesBicicleta}</div>
                       </td>
-                      <td>{new Date(t.fechaProgramada).toLocaleString('es-AR')}</td>
-                      <td><strong>${(t.precioFinal || 0).toLocaleString('es-AR')}</strong></td>
-                      <td>
-                        <span className="spec-pill">{t.estado}</span>
+                      <td data-label="Fecha">
+                        {new Date(t.fechaProgramada).toLocaleString('es-AR', {
+                          dateStyle: 'short',
+                          timeStyle: 'short'
+                        })}
                       </td>
-                      <td>
-                        <div className="demo-btns" style={{ marginTop: 0 }}>
-                          {['Programado', 'EnProceso', 'Listo', 'Entregado'].map((est) => (
-                            <button
-                              key={est}
-                              type="button"
-                              className={`btn-outline btn-sm ${t.estado === est ? 'compare-btn-active' : ''}`}
-                              onClick={() => handleCambiarEstadoTurno(t.id, est)}
-                            >
-                              {est}
-                            </button>
+                      <td data-label="Importe">
+                        <strong>${(t.precioFinal || 0).toLocaleString('es-AR')}</strong>
+                      </td>
+                      <td data-label="Estado">
+                        <span className={`status-badge-pill ${obtenerClaseEstado(t.estado)}`}>
+                          {formatearEstado(t.estado)}
+                        </span>
+                      </td>
+                      <td data-label="Actualizar">
+                        <select
+                          className="input-control admin-status-select"
+                          aria-label={`Cambiar estado del turno #${t.id}`}
+                          value={t.estado}
+                          onChange={(e) => handleCambiarEstadoTurno(t.id, e.target.value)}
+                        >
+                          {ESTADOS_TURNO.map((est) => (
+                            <option key={est.id} value={est.id}>
+                              {est.label}
+                            </option>
                           ))}
-                        </div>
+                        </select>
                       </td>
                     </tr>
                   ))}
@@ -1057,16 +1308,23 @@ export default function BackofficeAdminPage() {
           MODAL DE EDICIÓN COMPLETA DE PRODUCTO EXISTENTE
          ===================================================================== */}
       {productoEditando && (
-        <div className="modal-backdrop" onClick={() => setProductoEditando(null)}>
+        <div
+          className="modal-backdrop"
+          onClick={() => setProductoEditando(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-modal-title"
+        >
           <div
-            className="compare-modal-card"
-            style={{ width: 'min(860px, 95vw)' }}
+            className="compare-modal-card admin-edit-modal"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="compare-modal-header">
               <div>
-                <span className="section-tag">EDITAR ARTÍCULO EXISTENTE · ID #{productoEditando.id}</span>
-                <h2>Editar: {productoEditando.nombre}</h2>
+                <span className="section-tag">
+                  EDITAR ARTÍCULO EXISTENTE · ID #{productoEditando.id}
+                </span>
+                <h2 id="edit-modal-title">Editar: {productoEditando.nombre}</h2>
               </div>
               <button
                 type="button"
@@ -1077,24 +1335,22 @@ export default function BackofficeAdminPage() {
               </button>
             </div>
 
+            {modalErrorMsg && (
+              <div className="alert-error" role="alert">
+                {modalErrorMsg}
+              </div>
+            )}
+
             <form onSubmit={handleGuardarEdicion} className="checkout-form">
               {renderCamposFormularioProducto(
                 productoEditando,
                 setProductoEditando,
                 archivoImagenEditar,
-                setArchivoImagenEditar
+                setArchivoImagenEditar,
+                previewLocalEditar
               )}
 
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'flex-end',
-                  gap: '0.75rem',
-                  marginTop: '1.25rem',
-                  paddingTop: '1rem',
-                  borderTop: '1px solid var(--border)'
-                }}
-              >
+              <div className="admin-form-footer-actions">
                 <button
                   type="button"
                   className="btn-outline"
@@ -1103,7 +1359,7 @@ export default function BackofficeAdminPage() {
                   Cancelar
                 </button>
                 <button type="submit" disabled={guardando} className="btn-primary">
-                  {guardando ? 'Guardando cambios...' : '💾 Guardar Cambios del Producto'}
+                  {guardando ? 'Guardando cambios...' : 'Guardar Cambios del Producto'}
                 </button>
               </div>
             </form>
@@ -1117,7 +1373,7 @@ export default function BackofficeAdminPage() {
         titulo="¿Eliminar producto del catálogo?"
         mensaje={
           productoAEliminar
-            ? `¿Estás seguro de que querés dar de baja el artículo "${productoAEliminar.nombre}" (SKU: ${productoAEliminar.sku})? Dejará de mostrarse en la tienda pública.`
+            ? `¿Estás seguro de que querés dar de baja el artículo "${productoAEliminar.nombre}" (SKU: #${productoAEliminar.sku})? Dejará de mostrarse en la tienda pública.`
             : ''
         }
         textoConfirmar="Sí, eliminar producto"
